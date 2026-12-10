@@ -173,6 +173,9 @@ function render() {
 
 // Navigation handling
 export function navigateTo(url) {
+  // Update the title before pushState so analytics (GTM/GA4 history-change
+  // page views) record the new page's title, not the previous one.
+  updateMeta(new URL(url, window.location.href).pathname);
   window.history.pushState(null, null, url);
   render();
 }
