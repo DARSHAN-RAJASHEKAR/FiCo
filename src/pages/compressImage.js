@@ -63,9 +63,9 @@ export function renderCompressImage() {
           <span>SLIP D · TOTALS</span>
           <span>EST. ONLY</span>
         </div>
-        <div class="bureau-slip-row"><span class="k">images</span><span class="d"></span><span class="v" id="totals-count">—</span></div>
-        <div class="bureau-slip-row"><span class="k">total input size</span><span class="d"></span><span class="v" id="totals-size">—</span></div>
-        <div class="bureau-slip-row bureau-totals"><span class="k">TOTAL</span><span class="d"></span><span class="v" id="totals-output">—</span></div>
+        <div class="bureau-slip-row"><span class="k">images</span><span class="d"></span><span class="v" id="totals-count">-</span></div>
+        <div class="bureau-slip-row"><span class="k">total input size</span><span class="d"></span><span class="v" id="totals-size">-</span></div>
+        <div class="bureau-slip-row bureau-totals"><span class="k">TOTAL</span><span class="d"></span><span class="v" id="totals-output">-</span></div>
       </div>
 
       <button id="compress-btn" class="btn btn-primary btn-large btn-convert" style="display:none">
@@ -246,7 +246,7 @@ export function renderCompressImage() {
       results.innerHTML = `
         <div class="result-section">
           <h3>✓ Compression Complete!</h3>
-          <p>Saved ${savedPct}% — ${formatBytes(totalOriginal)} → ${formatBytes(totalNew)}</p>
+          <p>Saved ${savedPct}%: ${formatBytes(totalOriginal)} → ${formatBytes(totalNew)}</p>
         </div>
         <div class="file-list" style="margin-top:var(--space-md)">
           <div class="bureau-slip-head"><span>RESULTS</span><span>−${savedPct}%</span></div>
@@ -286,7 +286,7 @@ export function renderCompressImage() {
         });
       }
 
-      showToast(`${files.length} image${files.length > 1 ? 's' : ''} compressed — saved ${savedPct}%!`);
+      showToast(`${files.length} image${files.length > 1 ? 's' : ''} compressed, saved ${savedPct}%!`);
     } catch (err) {
       console.error(err);
       showToast('Compression failed: ' + err.message, 'error');

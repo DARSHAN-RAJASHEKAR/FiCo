@@ -59,9 +59,9 @@ export function renderImagesToPdf() {
           <span>EST. ONLY</span>
         </div>
         <div class="bureau-slip-row"><span class="k">filename</span><span class="d"></span><span class="v">converted.pdf</span></div>
-        <div class="bureau-slip-row"><span class="k">pages</span><span class="d"></span><span class="v" id="totals-pages">—</span></div>
-        <div class="bureau-slip-row"><span class="k">estimated size</span><span class="d"></span><span class="v" id="totals-est-size">—</span></div>
-        <div class="bureau-slip-row bureau-totals"><span class="k">TOTAL</span><span class="d"></span><span class="v" id="totals-output">—</span></div>
+        <div class="bureau-slip-row"><span class="k">pages</span><span class="d"></span><span class="v" id="totals-pages">-</span></div>
+        <div class="bureau-slip-row"><span class="k">estimated size</span><span class="d"></span><span class="v" id="totals-est-size">-</span></div>
+        <div class="bureau-slip-row bureau-totals"><span class="k">TOTAL</span><span class="d"></span><span class="v" id="totals-output">-</span></div>
       </div>
 
       <button id="convert-btn" class="btn btn-primary btn-large btn-convert" style="display:none" disabled>

@@ -70,7 +70,7 @@ export function renderPdfToImages() {
           <div class="opt-group" id="multi-note" style="display:none">
             <div class="opt-label">Page range</div>
             <div style="font-family:var(--font-mono);font-size:12px;color:var(--ink-2)">
-              Multiple PDFs — every page of each file will be extracted.
+              Multiple PDFs: every page of each file will be extracted.
             </div>
           </div>
         </div>
@@ -81,9 +81,9 @@ export function renderPdfToImages() {
           <span>SLIP D · TOTALS</span>
           <span>EST. ONLY</span>
         </div>
-        <div class="bureau-slip-row"><span class="k">source</span><span class="d"></span><span class="v" id="totals-filename">—</span></div>
-        <div class="bureau-slip-row"><span class="k">pages to extract</span><span class="d"></span><span class="v" id="totals-pages">—</span></div>
-        <div class="bureau-slip-row bureau-totals"><span class="k">TOTAL</span><span class="d"></span><span class="v" id="totals-output">—</span></div>
+        <div class="bureau-slip-row"><span class="k">source</span><span class="d"></span><span class="v" id="totals-filename">-</span></div>
+        <div class="bureau-slip-row"><span class="k">pages to extract</span><span class="d"></span><span class="v" id="totals-pages">-</span></div>
+        <div class="bureau-slip-row bureau-totals"><span class="k">TOTAL</span><span class="d"></span><span class="v" id="totals-output">-</span></div>
       </div>
 
       <button id="convert-btn" class="btn btn-primary btn-large btn-convert" style="display:none" disabled>
@@ -299,7 +299,7 @@ export function renderPdfToImages() {
         for (let i = job.start; i <= job.end; i++) {
           rendered++;
           progressFill.style.width = `${(rendered / totalPagesToRender) * 100}%`;
-          progressText.textContent = `Rendering ${baseName} — page ${i} of ${job.end}...`;
+          progressText.textContent = `Rendering ${baseName}, page ${i} of ${job.end}...`;
 
           const pg = await pdf.getPage(i);
           const viewport = pg.getViewport({ scale });

@@ -83,9 +83,9 @@ export function renderSplitPdf() {
           <span>SLIP D · TOTALS</span>
           <span>EST. ONLY</span>
         </div>
-        <div class="bureau-slip-row"><span class="k">source</span><span class="d"></span><span class="v" id="totals-filename">—</span></div>
-        <div class="bureau-slip-row"><span class="k">total pages</span><span class="d"></span><span class="v" id="totals-source-pages">—</span></div>
-        <div class="bureau-slip-row bureau-totals"><span class="k">OUTPUT FILES</span><span class="d"></span><span class="v" id="totals-output">—</span></div>
+        <div class="bureau-slip-row"><span class="k">source</span><span class="d"></span><span class="v" id="totals-filename">-</span></div>
+        <div class="bureau-slip-row"><span class="k">total pages</span><span class="d"></span><span class="v" id="totals-source-pages">-</span></div>
+        <div class="bureau-slip-row bureau-totals"><span class="k">OUTPUT FILES</span><span class="d"></span><span class="v" id="totals-output">-</span></div>
       </div>
 
       <button id="convert-btn" class="btn btn-primary btn-large btn-convert" style="display:none" disabled>

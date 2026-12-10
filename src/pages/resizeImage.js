@@ -91,9 +91,9 @@ export function renderResizeImage() {
           <span>SLIP D · TOTALS</span>
           <span>EST. ONLY</span>
         </div>
-        <div class="bureau-slip-row"><span class="k">images</span><span class="d"></span><span class="v" id="totals-count">—</span></div>
-        <div class="bureau-slip-row"><span class="k">original dimensions</span><span class="d"></span><span class="v" id="totals-dims">—</span></div>
-        <div class="bureau-slip-row bureau-totals"><span class="k">TOTAL</span><span class="d"></span><span class="v" id="totals-output">—</span></div>
+        <div class="bureau-slip-row"><span class="k">images</span><span class="d"></span><span class="v" id="totals-count">-</span></div>
+        <div class="bureau-slip-row"><span class="k">original dimensions</span><span class="d"></span><span class="v" id="totals-dims">-</span></div>
+        <div class="bureau-slip-row bureau-totals"><span class="k">TOTAL</span><span class="d"></span><span class="v" id="totals-output">-</span></div>
       </div>
 
       <button id="resize-btn" class="btn btn-primary btn-large btn-convert" style="display:none">
@@ -208,7 +208,7 @@ export function renderResizeImage() {
     });
 
     totalsCount.textContent  = formatNum(files.length);
-    totalsDims.textContent   = files[0] ? `${files[0].width} × ${files[0].height}` : '—';
+    totalsDims.textContent   = files[0] ? `${files[0].width} × ${files[0].height}` : '-';
     totalsOutput.textContent = `${formatNum(files.length)} × resized`;
 
     fileListSection.style.display = 'block';

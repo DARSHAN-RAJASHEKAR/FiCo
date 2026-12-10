@@ -44,9 +44,9 @@ export function renderMergePdf() {
           <span>EST. ONLY</span>
         </div>
         <div class="bureau-slip-row"><span class="k">filename</span><span class="d"></span><span class="v">merged.pdf</span></div>
-        <div class="bureau-slip-row"><span class="k">files</span><span class="d"></span><span class="v" id="totals-files">—</span></div>
-        <div class="bureau-slip-row"><span class="k">pages</span><span class="d"></span><span class="v" id="totals-pages">—</span></div>
-        <div class="bureau-slip-row bureau-totals"><span class="k">TOTAL SIZE</span><span class="d"></span><span class="v" id="totals-output">—</span></div>
+        <div class="bureau-slip-row"><span class="k">files</span><span class="d"></span><span class="v" id="totals-files">-</span></div>
+        <div class="bureau-slip-row"><span class="k">pages</span><span class="d"></span><span class="v" id="totals-pages">-</span></div>
+        <div class="bureau-slip-row bureau-totals"><span class="k">TOTAL SIZE</span><span class="d"></span><span class="v" id="totals-output">-</span></div>
       </div>
 
       <button id="convert-btn" class="btn btn-primary btn-large btn-convert" style="display:none" disabled>
@@ -95,7 +95,7 @@ export function renderMergePdf() {
         pdfs.push({ file, pageCount: doc.getPageCount() });
       } catch (err) {
         console.error(err);
-        showToast(`Could not read "${file.name}" — skipped.`, 'error');
+        showToast(`Could not read "${file.name}". Skipped.`, 'error');
       }
     }
     renderPreview();

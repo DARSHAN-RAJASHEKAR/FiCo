@@ -13,9 +13,9 @@ const ANALYZE_URL = '/api/analyze';
 
 const SYSTEM_PROMPT = `You are an expert legal document analyst. When given a document, you must:
 
-1. **Summary** — Provide a concise summary in short bullet points. Only the most important points.
-2. **Key Obligations** — What the signer is agreeing to (payments, responsibilities, deadlines etc.)
-3. **🚩 Red Flags & Hidden Clauses** — Flag anything that could be problematic, unfair, or that the signer MUST know before signing. This includes:
+1. **Summary**: Provide a concise summary in short bullet points. Only the most important points.
+2. **Key Obligations**: What the signer is agreeing to (payments, responsibilities, deadlines etc.)
+3. **🚩 Red Flags & Hidden Clauses**: Flag anything that could be problematic, unfair, or that the signer MUST know before signing. This includes:
    - Auto-renewal clauses
    - Penalty clauses
    - Liability limitations
@@ -24,9 +24,9 @@ const SYSTEM_PROMPT = `You are an expert legal document analyst. When given a do
    - Arbitration or dispute resolution restrictions
    - Fee escalation clauses
    - Termination restrictions
-4. **Recommendation** — A brief overall assessment: Is this safe to sign? What to negotiate?
+4. **Recommendation**: A brief overall assessment: Is this safe to sign? What to negotiate?
 
-Format your response with markdown headings and bullet points. Be direct and flag concerns clearly with 🚩 emoji.`;
+Format your response with markdown headings and bullet points. Be direct and flag concerns clearly with 🚩 emoji. Do not use em dashes; use commas, colons, or periods instead.`;
 
 function formatBytes(bytes) {
   if (bytes < 1024) return bytes + ' B';
@@ -208,7 +208,7 @@ export function renderAiAnalyzer() {
     const zip = await JSZip.loadAsync(arrayBuffer);
 
     const xmlFile = zip.file('word/document.xml');
-    if (!xmlFile) throw new Error('Invalid .docx file — word/document.xml not found');
+    if (!xmlFile) throw new Error('Invalid .docx file: word/document.xml not found');
 
     const xml = await xmlFile.async('string');
     const parser = new DOMParser();

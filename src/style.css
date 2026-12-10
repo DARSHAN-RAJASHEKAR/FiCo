@@ -304,7 +304,7 @@ button { font-family: var(--font); cursor: pointer; border: none; outline: none;
 }
 
 .page-header::before {
-  content: '— — — — — — — —';
+  content: '- - - - - - - -';
   display: block;
   font-family: var(--font-mono);
   font-size: 11px;
@@ -315,7 +315,7 @@ button { font-family: var(--font); cursor: pointer; border: none; outline: none;
 
 /* Home: bureau masthead variant of .page-header */
 .page-header.is-bureau::before {
-  content: '—————  BUREAU LEDGER  —————';
+  content: '-----  BUREAU LEDGER  -----';
   letter-spacing: 0.22em;
   color: var(--ink-2);
   font-weight: 500;
@@ -338,7 +338,7 @@ button { font-family: var(--font); cursor: pointer; border: none; outline: none;
 
 /* Tool pages: Job Order header variant */
 .page-header.is-job-order::before {
-  content: '————— JOB ORDER —————';
+  content: '----- JOB ORDER -----';
   letter-spacing: 0.22em;
   color: var(--ink-2);
 }
@@ -383,7 +383,7 @@ button { font-family: var(--font); cursor: pointer; border: none; outline: none;
 
 @media (max-width: 640px) {
   .page-header.is-bureau::before {
-    content: '——  BUREAU LEDGER  ——';
+    content: '--  BUREAU LEDGER  --';
     letter-spacing: 0.18em;
   }
   .bureau-stamp { font-size: 10px; padding: 4px 11px; letter-spacing: 0.14em; }
@@ -1893,7 +1893,7 @@ button { font-family: var(--font); cursor: pointer; border: none; outline: none;
 .footer a { color: var(--accent); }
 
 .footer::before {
-  content: '✂ — — — — — — — — — — — TEAR HERE — — — — — — — — — — — ✂';
+  content: '✂ - - - - - - - - - - - TEAR HERE - - - - - - - - - - - ✂';
   display: block;
   font-size: 10px;
   letter-spacing: 0.18em;
@@ -2060,7 +2060,7 @@ button { font-family: var(--font); cursor: pointer; border: none; outline: none;
   .passcode-digit { width: 40px; height: 48px; font-size: 18px; }
 
   .footer::before {
-    content: '✂ — — — — TEAR HERE — — — — ✂';
+    content: '✂ - - - - TEAR HERE - - - - ✂';
     letter-spacing: 0.12em;
   }
 }
