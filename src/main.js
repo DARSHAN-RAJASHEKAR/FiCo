@@ -123,10 +123,7 @@ function render() {
 
   const footer = document.createElement('footer');
   footer.className = 'footer';
-  footer.innerHTML = `
-    FiCo: all processing happens locally in your browser. No data is sent anywhere.<br/>
-    Built using <a href="https://antigravity.google/" target="_blank" rel="noopener noreferrer">Antigravity</a>, powered by Gemini 3.1 Pro and Claude Opus 4.6.
-  `;
+  footer.textContent = 'FiCo: all processing happens locally in your browser. No data is sent anywhere.';
   app.appendChild(footer);
 }
 
