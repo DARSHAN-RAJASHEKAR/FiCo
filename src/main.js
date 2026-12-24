@@ -14,6 +14,7 @@ import { renderCompressImage } from './pages/compressImage.js';
 import { renderResizeImage } from './pages/resizeImage.js';
 import { renderAiAnalyzer } from './pages/aiAnalyzer.js';
 import { renderDocToPdf } from './pages/docToPdf.js';
+import { renderPdfToWord } from './pages/pdfToWord.js';
 import { SITE_URL, ROUTE_META, NOT_FOUND_META } from './seo.js';
 
 const app = document.querySelector('#app');
@@ -28,6 +29,7 @@ const TOOLS = [
   { path: '/resize-image',   icon: '📐', title: 'Resize Image',     blurb: 'Change dimensions by pixels, percentage, or presets' },
   { path: '/ai-analyzer',    icon: '🤖', title: 'AI Doc Analyzer',  blurb: 'Summarise contracts & flag hidden clauses before you sign' },
   { path: '/doc-to-pdf',     icon: '📝', title: 'Docs → PDF',       blurb: 'Convert Word documents & text files to PDF instantly' },
+  { path: '/pdf-to-word',    icon: '📘', title: 'PDF → Word',       blurb: 'Turn a PDF into a Word document you can edit' },
 ];
 
 function renderHome() {
@@ -35,7 +37,7 @@ function renderHome() {
   page.innerHTML = `
     <div class="page-header is-bureau">
       <h1>The File Bureau.</h1>
-      <p>nine small instruments &middot; for keeping documents &middot; in good order</p>
+      <p>ten small instruments &middot; for keeping documents &middot; in good order</p>
       <div class="bureau-stamp" aria-hidden="true">Local-Only &middot; Nothing Uploaded</div>
     </div>
     <aside class="bureau-slip" aria-label="Bureau information">
@@ -90,6 +92,7 @@ const routes = {
   '/resize-image': renderResizeImage,
   '/ai-analyzer': renderAiAnalyzer,
   '/doc-to-pdf': renderDocToPdf,
+  '/pdf-to-word': renderPdfToWord,
 };
 
 function updateMeta(path) {

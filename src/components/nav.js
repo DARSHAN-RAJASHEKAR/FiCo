@@ -11,6 +11,7 @@ const NAV_ITEMS = [
   { path: '/resize-image',   label: 'Resize' },
   { path: '/ai-analyzer',    label: 'AI Analyzer' },
   { path: '/doc-to-pdf',     label: `Docs ${ARR} PDF` },
+  { path: '/pdf-to-word',    label: `PDF ${ARR} Word` },
 ];
 
 export function renderNav() {

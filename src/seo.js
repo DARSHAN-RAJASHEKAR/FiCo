@@ -10,7 +10,7 @@ export const SITE_NAME = 'FiCo - Bureau of Small File Works';
 export const ROUTE_META = {
   '/': {
     title: SITE_NAME,
-    description: 'A small bureau of nine file utilities. Convert, compress, merge, split, unlock, and analyse documents, entirely in your browser. Nothing is uploaded.',
+    description: 'A small bureau of ten file utilities. Convert, compress, merge, split, unlock, and analyse documents, entirely in your browser. Nothing is uploaded.',
   },
   '/images-to-pdf': {
     title: `Images to PDF Converter - ${SITE_NAME}`,
@@ -34,7 +34,7 @@ export const ROUTE_META = {
   },
   '/compress-image': {
     title: `Compress Image - ${SITE_NAME}`,
-    description: 'Reduce image file size while keeping great visual quality. Fast, free, browser-based image compression.',
+    description: 'Reduce image file size by quality, or to an exact target such as 1 MB. Fast, free, browser-based image compression.',
   },
   '/resize-image': {
     title: `Resize Image - ${SITE_NAME}`,
@@ -47,6 +47,10 @@ export const ROUTE_META = {
   '/doc-to-pdf': {
     title: `Docs to PDF Converter - ${SITE_NAME}`,
     description: 'Convert Word documents and text files to PDF instantly, right in your browser.',
+  },
+  '/pdf-to-word': {
+    title: `PDF to Word Converter - ${SITE_NAME}`,
+    description: 'Convert a PDF to an editable Word document (DOCX) with its text, tables, and pictures, entirely in your browser. Nothing is uploaded.',
   },
 };
 

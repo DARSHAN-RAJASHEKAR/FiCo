@@ -16,6 +16,76 @@ function escapeHtml(str) {
   return div.innerHTML;
 }
 
+function percentChange(from, to) {
+  const pct = Math.round((1 - to / from) * 100);
+  return pct >= 0 ? `−${pct}%` : `+${-pct}%`;
+}
+
+// Some browsers can't encode WebP: canvas.toBlob silently returns a PNG instead.
+function canEncodeWebp() {
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 1;
+  return canvas.toDataURL('image/webp').startsWith('data:image/webp');
+}
+
+function drawToCanvas(bitmap, scale, type) {
+  const canvas = document.createElement('canvas');
+  canvas.width  = Math.max(1, Math.round(bitmap.width * scale));
+  canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+  const ctx = canvas.getContext('2d');
+  if (type === 'image/jpeg') {
+    // JPEG has no transparency; without this, transparent areas turn black.
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+  }
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+  return canvas;
+}
+
+function encode(canvas, type, quality) {
+  return new Promise(resolve => canvas.toBlob(resolve, type, quality));
+}
+
+const MIN_QUALITY = 0.55; // below this, a smaller image looks better than a blurry one
+const MAX_QUALITY = 0.95;
+
+// Find the best-looking version that fits in targetBytes: lower the quality
+// first, and shrink the dimensions only when quality alone can't get there.
+async function compressToTarget(bitmap, type, targetBytes) {
+  let scale = 1;
+  let smallest = null;
+
+  for (let attempt = 0; attempt < 12; attempt++) {
+    const canvas = drawToCanvas(bitmap, scale, type);
+    const dims = { width: canvas.width, height: canvas.height };
+    const floor = await encode(canvas, type, MIN_QUALITY);
+
+    if (floor && floor.size <= targetBytes) {
+      let best = floor;
+      let low = MIN_QUALITY;
+      let high = MAX_QUALITY;
+      for (let i = 0; i < 6; i++) {
+        const mid = (low + high) / 2;
+        const blob = await encode(canvas, type, mid);
+        if (blob && blob.size <= targetBytes) { best = blob; low = mid; }
+        else high = mid;
+      }
+      return { blob: best, ...dims, fits: true };
+    }
+
+    if (floor && (!smallest || floor.size < smallest.blob.size)) smallest = { blob: floor, ...dims, fits: false };
+    if (canvas.width === 1 && canvas.height === 1) break;
+
+    // File size grows roughly with pixel count, so scale each side by the
+    // square root. A null blob means the canvas was too big for this browser.
+    scale *= floor ? Math.min(0.95, Math.sqrt(targetBytes / floor.size)) : 0.7;
+  }
+
+  if (!smallest) throw new Error('this image is too large for your browser');
+  return smallest;
+}
+
 export function renderCompressImage() {
   let files = []; // { file, url }
 
@@ -44,10 +114,22 @@ export function renderCompressImage() {
             <span>SELECT ONE</span>
           </div>
           <div class="opt-group">
-            <div class="opt-label">Quality preset</div>
+            <div class="opt-label">Quality or file size</div>
             <label class="opt-row"><input type="radio" name="quality" value="85" checked/><span class="box">High · 85%</span></label>
             <label class="opt-row"><input type="radio" name="quality" value="70"/><span class="box">Standard · 70%</span></label>
             <label class="opt-row"><input type="radio" name="quality" value="50"/><span class="box">Small · 50%</span></label>
+            <div class="target-size-row">
+              <label class="opt-row"><input type="radio" name="quality" value="target"/><span class="box">Target size</span></label>
+              <input type="number" id="target-value" class="bureau-num-input" value="1" min="0" step="any" inputmode="decimal" aria-label="Target size per image" />
+              <select id="target-unit" class="bureau-num-input" aria-label="Target size unit">
+                <option value="MB">MB</option>
+                <option value="KB">KB</option>
+              </select>
+            </div>
+            <div class="opt-hint target-note">
+              <span id="target-hint">Target size brings each image under the size you set. Very large photos may also get smaller dimensions.</span>
+              <span id="target-error" role="status"></span>
+            </div>
           </div>
           <div class="opt-group">
             <div class="opt-label">Output format</div>
@@ -84,6 +166,10 @@ export function renderCompressImage() {
   const fileList        = page.querySelector('#file-list');
   const slipBCount      = page.querySelector('#slip-b-count');
   const optionsSection  = page.querySelector('#options-section');
+  const targetValue     = page.querySelector('#target-value');
+  const targetUnit      = page.querySelector('#target-unit');
+  const targetHint      = page.querySelector('#target-hint');
+  const targetError     = page.querySelector('#target-error');
   const totalsSection   = page.querySelector('#totals-section');
   const totalsCount     = page.querySelector('#totals-count');
   const totalsSize      = page.querySelector('#totals-size');
@@ -103,6 +189,59 @@ export function renderCompressImage() {
     onFiles: addFiles,
   });
   dropzoneMount.appendChild(dropzone);
+
+  function isTargetMode() {
+    return page.querySelector('input[name="quality"]:checked')?.value === 'target';
+  }
+
+  // 1 MB counts as 1,000,000 bytes, so the result passes upload limits
+  // whether the other side counts in thousands or in 1024s.
+  function getTargetBytes() {
+    return parseFloat(targetValue.value) * (targetUnit.value === 'KB' ? 1000 : 1000000);
+  }
+
+  function targetLabel() { return `${parseFloat(targetValue.value)} ${targetUnit.value}`; }
+
+  let targetEdited = false; // once someone types a size, stop suggesting one
+
+  function largestSize() { return Math.max(...files.map(f => f.file.size)); }
+
+  // Until a size is typed, suggest one that suits the upload: 1 MB, or about
+  // half the size of a smaller image.
+  function suggestTarget() {
+    if (targetEdited) return;
+    const big = largestSize() > 1.5 * 1048576;
+    targetValue.value = big ? 1 : Math.max(1, Number((largestSize() / 2 / 1024).toPrecision(2)));
+    targetUnit.value = big ? 'MB' : 'KB';
+  }
+
+  // A target at or above the largest image leaves nothing to compress. Compared
+  // in the same 1024-based units the file list shows, so the numbers agree.
+  function getTargetProblem() {
+    if (!isTargetMode() || !files.length) return '';
+    const shown = parseFloat(targetValue.value) * (targetUnit.value === 'KB' ? 1024 : 1048576);
+    if (!(shown >= largestSize())) return '';
+    return `Your ${files.length > 1 ? 'largest image' : 'image'} is only ${formatBytes(largestSize())}. Enter a smaller target size.`;
+  }
+
+  function updateTotals() {
+    const problem = getTargetProblem();
+    targetError.textContent = problem;
+    targetHint.style.visibility = problem ? 'hidden' : 'visible';
+    targetValue.setAttribute('aria-invalid', String(!!problem));
+    const outcome = isTargetMode() && !problem && getTargetBytes() > 0 ? `under ${targetLabel()}` : 'compressed';
+    totalsOutput.textContent = `${formatNum(files.length)} × ${outcome}`;
+  }
+
+  function selectTargetMode() {
+    page.querySelector('input[name="quality"][value="target"]').checked = true;
+    updateTotals();
+  }
+
+  page.querySelectorAll('input[name="quality"]').forEach(r => r.addEventListener('change', updateTotals));
+  targetValue.addEventListener('click', selectTargetMode); // not on focus: tabbing past must not select it
+  targetValue.addEventListener('input', () => { targetEdited = true; selectTargetMode(); });
+  targetUnit.addEventListener('change', () => { targetEdited = true; selectTargetMode(); });
 
   function totalBytes() { return files.reduce((s, f) => s + f.file.size, 0); }
 
@@ -152,7 +291,8 @@ export function renderCompressImage() {
 
     totalsCount.textContent  = formatNum(files.length);
     totalsSize.textContent   = formatBytes(tb);
-    totalsOutput.textContent = `${formatNum(files.length)} × compressed`;
+    suggestTarget();
+    updateTotals();
 
     fileListSection.style.display = 'block';
     optionsSection.style.display  = 'block';
@@ -195,16 +335,33 @@ export function renderCompressImage() {
     return parseInt(page.querySelector('input[name="quality"]:checked')?.value || '70') / 100;
   }
 
+  function getFormat() {
+    return page.querySelector('input[name="format"]:checked')?.value || 'auto';
+  }
+
   function getOutputType(originalType) {
-    const fmt = page.querySelector('input[name="format"]:checked')?.value || 'auto';
+    const fmt = getFormat();
     if (fmt === 'jpeg') return 'image/jpeg';
-    if (fmt === 'webp') return 'image/webp';
     // auto: PNG → WebP (for better compression), others keep original
-    return originalType === 'image/png' ? 'image/webp' : originalType;
+    const type = fmt === 'webp' || originalType === 'image/png' ? 'image/webp' : originalType;
+    return type === 'image/webp' && !canEncodeWebp() ? 'image/jpeg' : type;
   }
 
   compressBtn.addEventListener('click', async () => {
     if (!files.length) return;
+
+    const targetBytes = isTargetMode() ? getTargetBytes() : null;
+    if (targetBytes !== null && !(targetBytes > 0)) {
+      showToast('Enter a target size above 0, for example 1 MB', 'error');
+      targetValue.focus();
+      return;
+    }
+    const problem = getTargetProblem();
+    if (problem) {
+      showToast(problem, 'error');
+      targetValue.focus();
+      return;
+    }
 
     compressBtn.disabled = true;
     compressBtn.innerHTML = '<span class="spinner"></span> Processing...';
@@ -212,29 +369,53 @@ export function renderCompressImage() {
     results.style.display = 'none';
 
     const quality = getQuality();
+    const label = targetLabel();
     const compressed = [];
+    let missed = 0; // images that could not reach the target size
 
     try {
       for (let i = 0; i < files.length; i++) {
         progressFill.style.width = `${((i + 1) / files.length) * 100}%`;
         progressText.textContent = `Compressing ${i + 1} of ${files.length}...`;
 
-        const bitmap = await createImageBitmap(files[i].file);
-        const canvas = document.createElement('canvas');
-        canvas.width  = bitmap.width;
-        canvas.height = bitmap.height;
-        canvas.getContext('2d').drawImage(bitmap, 0, 0);
+        const { file } = files[i];
+        const outputType = getOutputType(file.type);
 
-        const outputType = getOutputType(files[i].file.type);
-        const blob = await new Promise(r => canvas.toBlob(r, outputType, quality));
+        // Already small enough: re-encoding would only lose quality.
+        if (targetBytes && file.size <= targetBytes && (getFormat() === 'auto' || outputType === file.type)) {
+          compressed.push({
+            name: file.name,
+            blob: file,
+            originalSize: file.size,
+            newSize: file.size,
+            kept: true,
+            note: `already under ${label}, left as is`,
+          });
+          continue;
+        }
+
+        const bitmap = await createImageBitmap(file);
+        let blob;
+        let note = '';
+        if (targetBytes) {
+          const out = await compressToTarget(bitmap, outputType, targetBytes);
+          blob = out.blob;
+          if (out.width !== bitmap.width) note = `now ${out.width} × ${out.height} px`;
+          if (!out.fits) { note = `can't go under ${label}, this is the smallest`; missed++; }
+        } else {
+          blob = await encode(drawToCanvas(bitmap, 1, outputType), outputType, quality);
+          if (!blob) throw new Error('this image is too large for your browser');
+        }
+        bitmap.close();
 
         const ext      = outputType === 'image/webp' ? '.webp' : outputType === 'image/png' ? '.png' : '.jpg';
-        const baseName = files[i].file.name.replace(/\.[^.]+$/, '');
+        const baseName = file.name.replace(/\.[^.]+$/, '');
         compressed.push({
           name: baseName + '-compressed' + ext,
           blob,
-          originalSize: files[i].file.size,
+          originalSize: file.size,
           newSize: blob.size,
+          note,
         });
       }
 
@@ -246,19 +427,21 @@ export function renderCompressImage() {
       results.innerHTML = `
         <div class="result-section">
           <h3>✓ Compression Complete!</h3>
-          <p>Saved ${savedPct}%: ${formatBytes(totalOriginal)} → ${formatBytes(totalNew)}</p>
+          <p>${savedPct > 0 ? `Saved ${savedPct}%: ` : ''}${formatBytes(totalOriginal)} → ${formatBytes(totalNew)}</p>
         </div>
         <div class="file-list" style="margin-top:var(--space-md)">
-          <div class="bureau-slip-head"><span>RESULTS</span><span>−${savedPct}%</span></div>
+          <div class="bureau-slip-head"><span>RESULTS</span><span>${percentChange(totalOriginal, totalNew)}</span></div>
           ${compressed.map((c, i) => {
-            const saved = Math.round((1 - c.newSize / c.originalSize) * 100);
+            const change = c.kept
+              ? formatBytes(c.newSize)
+              : `${formatBytes(c.originalSize)} → ${formatBytes(c.newSize)} (${percentChange(c.originalSize, c.newSize)})`;
             return `
               <div class="file-item">
                 <div class="file-item-thumb" style="display:flex;align-items:center;justify-content:center;
                   font-family:var(--font-mono);font-weight:700;font-size:13px;color:var(--ink-2)">${formatNum(i + 1)}</div>
                 <div class="file-item-info">
                   <div class="file-item-name">${escapeHtml(c.name)}</div>
-                  <div class="file-item-size">${formatBytes(c.originalSize)} → ${formatBytes(c.newSize)} (−${saved}%)</div>
+                  <div class="file-item-size">${change}${c.note ? ` · ${c.note}` : ''}</div>
                 </div>
                 <button class="btn btn-secondary download-single" data-index="${i}"
                   style="font-size:var(--text-xs);padding:6px 12px;flex-shrink:0">⬇</button>
@@ -286,7 +469,11 @@ export function renderCompressImage() {
         });
       }
 
-      showToast(`${files.length} image${files.length > 1 ? 's' : ''} compressed, saved ${savedPct}%!`);
+      if (missed) {
+        showToast(`${missed} image${missed > 1 ? 's' : ''} couldn't get under ${label}. Try a larger target size.`, 'error');
+      } else {
+        showToast(`${files.length} image${files.length > 1 ? 's' : ''} compressed${savedPct > 0 ? `, saved ${savedPct}%` : ''}!`);
+      }
     } catch (err) {
       console.error(err);
       showToast('Compression failed: ' + err.message, 'error');
