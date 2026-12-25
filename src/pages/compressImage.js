@@ -1,51 +1,9 @@
 import { saveAs } from 'file-saver';
 import { createDropzone } from '../components/dropzone.js';
+import { bindTargetSize, targetSizeMarkup } from '../components/targetSize.js';
 import { showToast } from '../components/toast.js';
-
-function formatBytes(bytes) {
-  if (bytes < 1024) return bytes + ' B';
-  if (bytes < 1048576) return (bytes / 1024).toFixed(1) + ' KB';
-  return (bytes / 1048576).toFixed(1) + ' MB';
-}
-
-function formatNum(n) { return String(n).padStart(2, '0'); }
-
-function escapeHtml(str) {
-  const div = document.createElement('div');
-  div.textContent = str;
-  return div.innerHTML;
-}
-
-function percentChange(from, to) {
-  const pct = Math.round((1 - to / from) * 100);
-  return pct >= 0 ? `−${pct}%` : `+${-pct}%`;
-}
-
-// Some browsers can't encode WebP: canvas.toBlob silently returns a PNG instead.
-function canEncodeWebp() {
-  const canvas = document.createElement('canvas');
-  canvas.width = canvas.height = 1;
-  return canvas.toDataURL('image/webp').startsWith('data:image/webp');
-}
-
-function drawToCanvas(bitmap, scale, type) {
-  const canvas = document.createElement('canvas');
-  canvas.width  = Math.max(1, Math.round(bitmap.width * scale));
-  canvas.height = Math.max(1, Math.round(bitmap.height * scale));
-  const ctx = canvas.getContext('2d');
-  if (type === 'image/jpeg') {
-    // JPEG has no transparency; without this, transparent areas turn black.
-    ctx.fillStyle = '#ffffff';
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
-  }
-  ctx.imageSmoothingQuality = 'high';
-  ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-  return canvas;
-}
-
-function encode(canvas, type, quality) {
-  return new Promise(resolve => canvas.toBlob(resolve, type, quality));
-}
+import { escapeHtml, formatBytes, formatNum, percentChange } from '../lib/format.js';
+import { canEncodeWebp, drawToCanvas, encode, isHeic } from '../lib/images.js';
 
 const MIN_QUALITY = 0.55; // below this, a smaller image looks better than a blurry one
 const MAX_QUALITY = 0.95;
@@ -118,18 +76,7 @@ export function renderCompressImage() {
             <label class="opt-row"><input type="radio" name="quality" value="85" checked/><span class="box">High · 85%</span></label>
             <label class="opt-row"><input type="radio" name="quality" value="70"/><span class="box">Standard · 70%</span></label>
             <label class="opt-row"><input type="radio" name="quality" value="50"/><span class="box">Small · 50%</span></label>
-            <div class="target-size-row">
-              <label class="opt-row"><input type="radio" name="quality" value="target"/><span class="box">Target size</span></label>
-              <input type="number" id="target-value" class="bureau-num-input" value="1" min="0" step="any" inputmode="decimal" aria-label="Target size per image" />
-              <select id="target-unit" class="bureau-num-input" aria-label="Target size unit">
-                <option value="MB">MB</option>
-                <option value="KB">KB</option>
-              </select>
-            </div>
-            <div class="opt-hint target-note">
-              <span id="target-hint">Target size brings each image under the size you set. Very large photos may also get smaller dimensions.</span>
-              <span id="target-error" role="status"></span>
-            </div>
+            ${targetSizeMarkup('image', 'Target size brings each image under the size you set. Very large photos may also get smaller dimensions.')}
           </div>
           <div class="opt-group">
             <div class="opt-label">Output format</div>
@@ -166,10 +113,6 @@ export function renderCompressImage() {
   const fileList        = page.querySelector('#file-list');
   const slipBCount      = page.querySelector('#slip-b-count');
   const optionsSection  = page.querySelector('#options-section');
-  const targetValue     = page.querySelector('#target-value');
-  const targetUnit      = page.querySelector('#target-unit');
-  const targetHint      = page.querySelector('#target-hint');
-  const targetError     = page.querySelector('#target-error');
   const totalsSection   = page.querySelector('#totals-section');
   const totalsCount     = page.querySelector('#totals-count');
   const totalsSize      = page.querySelector('#totals-size');
@@ -190,58 +133,16 @@ export function renderCompressImage() {
   });
   dropzoneMount.appendChild(dropzone);
 
-  function isTargetMode() {
-    return page.querySelector('input[name="quality"]:checked')?.value === 'target';
-  }
-
-  // 1 MB counts as 1,000,000 bytes, so the result passes upload limits
-  // whether the other side counts in thousands or in 1024s.
-  function getTargetBytes() {
-    return parseFloat(targetValue.value) * (targetUnit.value === 'KB' ? 1000 : 1000000);
-  }
-
-  function targetLabel() { return `${parseFloat(targetValue.value)} ${targetUnit.value}`; }
-
-  let targetEdited = false; // once someone types a size, stop suggesting one
-
-  function largestSize() { return Math.max(...files.map(f => f.file.size)); }
-
-  // Until a size is typed, suggest one that suits the upload: 1 MB, or about
-  // half the size of a smaller image.
-  function suggestTarget() {
-    if (targetEdited) return;
-    const big = largestSize() > 1.5 * 1048576;
-    targetValue.value = big ? 1 : Math.max(1, Number((largestSize() / 2 / 1024).toPrecision(2)));
-    targetUnit.value = big ? 'MB' : 'KB';
-  }
-
-  // A target at or above the largest image leaves nothing to compress. Compared
-  // in the same 1024-based units the file list shows, so the numbers agree.
-  function getTargetProblem() {
-    if (!isTargetMode() || !files.length) return '';
-    const shown = parseFloat(targetValue.value) * (targetUnit.value === 'KB' ? 1024 : 1048576);
-    if (!(shown >= largestSize())) return '';
-    return `Your ${files.length > 1 ? 'largest image' : 'image'} is only ${formatBytes(largestSize())}. Enter a smaller target size.`;
-  }
+  const target = bindTargetSize(page, {
+    noun: 'image',
+    getSizes: () => files.map(f => f.file.size),
+    onChange: updateTotals,
+  });
 
   function updateTotals() {
-    const problem = getTargetProblem();
-    targetError.textContent = problem;
-    targetHint.style.visibility = problem ? 'hidden' : 'visible';
-    targetValue.setAttribute('aria-invalid', String(!!problem));
-    const outcome = isTargetMode() && !problem && getTargetBytes() > 0 ? `under ${targetLabel()}` : 'compressed';
+    const outcome = target.isOn() && !target.problem() ? `under ${target.label()}` : 'compressed';
     totalsOutput.textContent = `${formatNum(files.length)} × ${outcome}`;
   }
-
-  function selectTargetMode() {
-    page.querySelector('input[name="quality"][value="target"]').checked = true;
-    updateTotals();
-  }
-
-  page.querySelectorAll('input[name="quality"]').forEach(r => r.addEventListener('change', updateTotals));
-  targetValue.addEventListener('click', selectTargetMode); // not on focus: tabbing past must not select it
-  targetValue.addEventListener('input', () => { targetEdited = true; selectTargetMode(); });
-  targetUnit.addEventListener('change', () => { targetEdited = true; selectTargetMode(); });
 
   function totalBytes() { return files.reduce((s, f) => s + f.file.size, 0); }
 
@@ -291,17 +192,12 @@ export function renderCompressImage() {
 
     totalsCount.textContent  = formatNum(files.length);
     totalsSize.textContent   = formatBytes(tb);
-    suggestTarget();
-    updateTotals();
+    target.filesChanged();
 
     fileListSection.style.display = 'block';
     optionsSection.style.display  = 'block';
     totalsSection.style.display   = 'block';
     compressBtn.style.display     = 'flex';
-  }
-
-  function isHeic(f) {
-    return f.type === 'image/heic' || f.type === 'image/heif' || /\.(heic|heif)$/i.test(f.name);
   }
 
   async function addFiles(newFiles) {
@@ -350,18 +246,13 @@ export function renderCompressImage() {
   compressBtn.addEventListener('click', async () => {
     if (!files.length) return;
 
-    const targetBytes = isTargetMode() ? getTargetBytes() : null;
-    if (targetBytes !== null && !(targetBytes > 0)) {
-      showToast('Enter a target size above 0, for example 1 MB', 'error');
-      targetValue.focus();
-      return;
-    }
-    const problem = getTargetProblem();
+    const problem = target.problem();
     if (problem) {
       showToast(problem, 'error');
-      targetValue.focus();
+      target.focus();
       return;
     }
+    const targetBytes = target.isOn() ? target.bytes() : null;
 
     compressBtn.disabled = true;
     compressBtn.innerHTML = '<span class="spinner"></span> Processing...';
@@ -369,7 +260,7 @@ export function renderCompressImage() {
     results.style.display = 'none';
 
     const quality = getQuality();
-    const label = targetLabel();
+    const label = target.label();
     const compressed = [];
     let missed = 0; // images that could not reach the target size
 

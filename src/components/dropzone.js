@@ -21,6 +21,8 @@ export function createDropzone({ accept, multiple = false, icon = '📁', title,
 
   const zone = document.createElement('div');
   zone.className = 'dropzone';
+  zone.tabIndex = 0;
+  zone.setAttribute('role', 'button');
   zone.innerHTML = `
     <div class="dropzone-icon">${icon}</div>
     <div class="dropzone-text">
@@ -30,6 +32,11 @@ export function createDropzone({ accept, multiple = false, icon = '📁', title,
   `;
 
   zone.addEventListener('click', () => input.click());
+  zone.addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter' && e.key !== ' ') return;
+    e.preventDefault();
+    input.click();
+  });
   zone.addEventListener('dragover', (e) => { e.preventDefault(); zone.classList.add('dragover'); });
   zone.addEventListener('dragleave', () => zone.classList.remove('dragover'));
   zone.addEventListener('drop', (e) => {

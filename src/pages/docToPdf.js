@@ -1,5 +1,5 @@
 import { renderAsync } from 'docx-preview';
-import { PDFDocument, rgb, StandardFonts } from 'pdf-lib';
+import { PDFDocument, rgb, StandardFonts } from '@cantoo/pdf-lib';
 import { saveAs } from 'file-saver';
 import { createDropzone } from '../components/dropzone.js';
 import { showToast } from '../components/toast.js';

@@ -1,4 +1,4 @@
-import { PDFDocument } from 'pdf-lib';
+import { PDFDocument } from '@cantoo/pdf-lib';
 import { saveAs } from 'file-saver';
 import { createDropzone } from '../components/dropzone.js';
 import { showToast } from '../components/toast.js';

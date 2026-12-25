@@ -102,6 +102,8 @@
   --text-3xl:  36px;
   --text-4xl:  48px;
 
+  --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' fill='none' stroke='%232a221a' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M1 1l4 4 4-4'/%3E%3C/svg%3E");
+
   --transition-fast: 120ms ease;
   --transition-base: 200ms ease;
   --transition-slow: 320ms ease;
@@ -130,9 +132,17 @@ body {
   flex-direction: column;
 }
 
+[hidden] { display: none !important; }
+
 a { color: var(--accent); text-decoration: none; }
 a:hover { text-decoration: underline; text-underline-offset: 3px; }
 button { font-family: var(--font); cursor: pointer; border: none; outline: none; background: none; color: inherit; }
+
+/* Keyboard focus */
+a:focus-visible,
+button:focus-visible,
+.dropzone:focus-visible,
+.opt-row input:focus-visible + .box { outline: 2px solid var(--accent); outline-offset: 2px; }
 
 /* Common: dotted tear-line + thicker variant — used by .file-list rows etc. */
 .tp-tear,
@@ -223,13 +233,7 @@ button { font-family: var(--font); cursor: pointer; border: none; outline: none;
 .nav-links {
   display: flex;
   gap: 4px;
-  flex-wrap: nowrap;
-  overflow-x: auto;
-  scrollbar-width: none;
-  -ms-overflow-style: none;
 }
-
-.nav-links::-webkit-scrollbar { display: none; }
 
 .nav-link {
   font-family: var(--font-mono);
@@ -258,6 +262,54 @@ button { font-family: var(--font); cursor: pointer; border: none; outline: none;
   color: var(--paper);
   border-color: var(--ink);
 }
+
+/* Grouped tools: a button that opens a short list below it */
+.nav-group { position: relative; }
+
+.nav-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 100%;
+}
+.nav-toggle::after {
+  content: '';
+  width: 9px;
+  height: 6px;
+  background: currentColor;
+  -webkit-mask: var(--chevron) center / contain no-repeat;
+  mask: var(--chevron) center / contain no-repeat;
+  transition: transform var(--transition-fast);
+}
+.nav-toggle[aria-expanded="true"]:not(.active) { background: var(--paper-2); color: var(--ink); }
+.nav-toggle[aria-expanded="true"]::after { transform: rotate(180deg); }
+
+.nav-menu {
+  display: none;
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  min-width: 210px;
+  padding: 6px;
+  background: var(--paper);
+  border: 1px solid var(--ink);
+  box-shadow: var(--shadow-lg);
+}
+.nav-toggle[aria-expanded="true"] + .nav-menu { display: block; }
+
+.nav-menu-link {
+  display: flex;
+  align-items: center;
+  gap: 0.5ch;
+  min-height: 38px;
+  padding: 6px 12px;
+  font-size: var(--text-sm);
+  font-weight: 500;
+  color: var(--ink);
+  white-space: nowrap;
+}
+.nav-menu-link:hover { background: var(--paper-2); text-decoration: none; }
+.nav-menu-link[aria-current="page"] { background: var(--ink); color: var(--paper); }
 
 /* Full-width textarea used in AI Analyzer query slip */
 .bureau-textarea {
@@ -408,6 +460,16 @@ button { font-family: var(--font); cursor: pointer; border: none; outline: none;
   letter-spacing: 0.01em;
 }
 
+/* Stand-in while a tool's code loads. Appears late, so quick loads never flash it. */
+.page-loading {
+  padding: var(--space-3xl) 0;
+  text-align: center;
+  font-size: var(--text-sm);
+  color: var(--ink-2);
+  animation: appear 0s 300ms both;
+}
+@keyframes appear { from { visibility: hidden; } to { visibility: visible; } }
+
 /* ===== TOOL CARD — the "tape" =========================================== */
 
 .tool-card {
@@ -503,7 +565,7 @@ button { font-family: var(--font); cursor: pointer; border: none; outline: none;
 
 .bureau-slip-row .v {
   color: var(--ink);
-  flex: 0 0 auto;
+  flex: 0 1 auto;
   font-weight: 500;
   text-align: right;
 }
@@ -562,7 +624,7 @@ button { font-family: var(--font); cursor: pointer; border: none; outline: none;
 
 /* Inside a .tool-card, slips fill the card width so they align with the
    dropzone / file-list / options-bar above them. */
-.tool-card > .bureau-slip {
+.tool-card .bureau-slip {
   max-width: none;
   margin-left: 0;
   margin-right: 0;
@@ -607,6 +669,7 @@ button { font-family: var(--font); cursor: pointer; border: none; outline: none;
 }
 
 .bureau-opts .opt-group { min-width: 0; }
+.options-bar.bureau-opts { align-items: flex-start; } /* column titles line up */
 
 .bureau-opts .opt-label {
   font-family: var(--font-mono);
@@ -722,7 +785,7 @@ button { font-family: var(--font); cursor: pointer; border: none; outline: none;
   padding-right: 30px;
   text-align: left;
   cursor: pointer;
-  background: var(--paper) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' fill='none' stroke='%232a221a' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M1 1l4 4 4-4'/%3E%3C/svg%3E") no-repeat right 12px center;
+  background: var(--paper) var(--chevron) no-repeat right 12px center;
 }
 
 /* Small explanation under a group of options */
@@ -733,6 +796,12 @@ button { font-family: var(--font); cursor: pointer; border: none; outline: none;
   color: var(--ink-2);
   margin-top: 6px;
 }
+
+/* A hint that belongs to the whole slip, below its columns */
+.bureau-opts > .opt-hint.is-wide { flex: 1 0 100%; grid-column: 1 / -1; margin-top: 0; }
+
+/* A choice this browser can't offer */
+.bureau-opts .opt-row.is-off { color: var(--ink-3); cursor: not-allowed; }
 
 /* Hint and error share one spot, so swapping them moves nothing below */
 .target-note { display: grid; }
@@ -778,9 +847,9 @@ button { font-family: var(--font); cursor: pointer; border: none; outline: none;
   text-decoration: none;
 }
 
-/* The numeric register column — added via a ::before that uses --tool-num */
+/* The numeric register column: the Form No. printed on the tool's own page */
 .tool-link-card::before {
-  content: '№' counter(tool-counter, decimal-leading-zero);
+  content: '№' attr(data-form);
   font-family: var(--font-mono);
   font-size: 14px;
   font-weight: 700;
@@ -788,8 +857,17 @@ button { font-family: var(--font); cursor: pointer; border: none; outline: none;
   letter-spacing: 0.04em;
 }
 
-.tools-grid { counter-reset: tool-counter; }
-.tool-link-card { counter-increment: tool-counter; }
+.register-group + .register-group { margin-top: var(--space-xl); }
+
+.register-group h2 {
+  padding: 0 var(--space-sm) 8px;
+  border-bottom: 2px solid var(--ink);
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: var(--ink);
+}
 
 .tool-link-card .card-icon {
   width: 36px;
@@ -952,6 +1030,19 @@ button { font-family: var(--font); cursor: pointer; border: none; outline: none;
   flex-shrink: 0;
   filter: grayscale(0.15) sepia(0.08);
 }
+
+/* Row number in place of a picture */
+.file-item-thumb.is-number {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--font-mono);
+  font-weight: 700;
+  font-size: 13px;
+  color: var(--ink-2);
+}
+
+.download-single { flex-shrink: 0; padding: 6px 12px; font-size: var(--text-xs); }
 
 .file-item-info {
   flex: 1;
@@ -1395,6 +1486,7 @@ button { font-family: var(--font); cursor: pointer; border: none; outline: none;
   font-weight: 700;
   letter-spacing: 0.2em;
   padding: 3px 10px;
+  white-space: nowrap;
 }
 
 .result-section h3 {
@@ -1412,6 +1504,256 @@ button { font-family: var(--font); cursor: pointer; border: none; outline: none;
   color: var(--ink-2);
   font-size: var(--text-sm);
   margin-bottom: var(--space-md);
+}
+
+/* The work was done, but the target size wasn't reached */
+.result-section.is-missed,
+.result-section.is-missed::before,
+.result-section.is-missed h3 { border-color: var(--accent); color: var(--accent); }
+.result-section.is-missed { box-shadow: 4px 4px 0 var(--accent); }
+.result-section.is-missed::before { content: 'RETURNED · TOO LARGE'; }
+
+/* ===== ORGANIZE PDF: page thumbnails =================================== */
+
+.sheets-slip {
+  margin-top: var(--space-lg);
+  padding: var(--space-md);
+  background: var(--paper);
+  border: 1px solid var(--rule);
+}
+.sheets-slip > .bureau-slip-head { border-bottom: none; padding-bottom: 0; }
+
+.sheets-tools { display: flex; flex-wrap: wrap; gap: var(--space-sm); margin-bottom: var(--space-md); }
+
+.sheets {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: var(--space-lg) var(--space-md);
+  list-style: none;
+}
+
+.sheet { position: relative; cursor: grab; }
+.sheet.is-dragged { opacity: 0.4; }
+
+/* Where a dragged page will land */
+.sheet.drop-before::before,
+.sheet.drop-after::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 3px;
+  background: var(--accent);
+}
+.sheet.drop-before::before { left: -9px; }
+.sheet.drop-after::before  { right: -9px; }
+
+/* Square, so a page turned on its side still fits */
+.sheet-frame {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 1;
+  padding: 8px;
+  background: var(--paper-2);
+  overflow: hidden;
+}
+.sheet-frame canvas {
+  max-width: 100%;
+  max-height: 100%;
+  min-width: 0;
+  min-height: 0;
+  background: #fff;
+  box-shadow: 0 0 0 1px var(--rule-2), 0 2px 5px rgba(42, 34, 26, 0.14);
+  transform: rotate(var(--turn, 0deg));
+  transition: transform var(--transition-base);
+}
+.sheet.is-removed canvas { opacity: 0.25; }
+
+.sheet-label {
+  padding: 6px 0 4px;
+  text-align: center;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink);
+}
+.sheet.is-removed .sheet-label { color: var(--accent); }
+
+.sheet-actions { display: flex; border: 1px solid var(--rule-2); }
+.sheet-actions button {
+  flex: 1;
+  display: grid;
+  place-items: center;
+  min-width: 0;
+  height: 34px;
+  color: var(--ink-2);
+}
+.sheet-actions button + button { border-left: 1px solid var(--rule-2); }
+.sheet-actions button:hover { background: var(--paper-2); color: var(--ink); }
+.sheet-actions button:disabled { opacity: 0.35; cursor: default; background: none; }
+
+/* ===== PROTECT PDF ===================================================== */
+
+.password-fields {
+  flex: 1 0 100%;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: var(--space-md);
+}
+.password-fields .opt-label { display: block; }
+.password-notes { flex: 1 0 100%; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 var(--space-md); }
+.opt-error { font-size: 12px; font-weight: 600; color: var(--accent); }
+.bureau-text-input[aria-invalid="true"] { border-color: var(--accent); }
+
+/* ===== SIGN PDF ======================================================== */
+
+.opt-line { display: flex; flex-wrap: wrap; gap: 0 var(--space-lg); }
+.opt-line.is-centered { align-items: center; }
+
+.sign-panel { flex: 1 0 100%; min-width: 0; grid-column: 1 / -1; }
+.sign-tools { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-sm) var(--space-md); margin-top: var(--space-sm); }
+
+/* A signing box with a line to write on */
+.sign-pad {
+  display: block;
+  width: 100%;
+  aspect-ratio: 3.5;
+  border: 1.5px solid var(--ink-3);
+  background: linear-gradient(var(--rule-2), var(--rule-2)) center 76% / 88% 1px no-repeat #fffaef;
+  cursor: crosshair;
+  touch-action: none;
+}
+
+.bureau-text-input {
+  display: block;
+  width: 100%;
+  padding: 10px 12px;
+  border: 1.5px solid var(--ink-3);
+  border-radius: 4px;
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--font-mono);
+  font-size: 16px;
+}
+.bureau-text-input:focus { outline: none; border-color: var(--ink); }
+
+.sign-fonts { margin-top: var(--space-sm); }
+.sign-fonts .opt-row { gap: var(--space-md); }
+.sign-fonts .box { flex: 0 0 8em; }
+.sign-sample { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 32px; font-weight: 400; line-height: 1.35; }
+
+.sign-preview {
+  display: grid;
+  place-items: center;
+  min-height: 120px;
+  margin-top: var(--space-sm);
+  padding: var(--space-md);
+  border: 1px dashed var(--ink-3);
+  font-size: var(--text-xs);
+}
+.sign-preview canvas { max-width: 100%; max-height: 160px; }
+
+.sign-bar { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: var(--space-sm); margin-bottom: var(--space-sm); }
+.pager { display: flex; align-items: center; gap: var(--space-sm); font-size: 12px; font-weight: 600; }
+
+.sign-stage { position: relative; border: 1px solid var(--ink); background: #fff; }
+.sign-stage > canvas { display: block; width: 100%; height: 100%; }
+
+.placed {
+  position: absolute;
+  outline: 1.5px dashed var(--accent);
+  outline-offset: 3px;
+  cursor: move;
+  touch-action: none;
+}
+.placed:focus { outline-style: solid; }
+.placed img { display: block; width: 100%; height: 100%; user-select: none; -webkit-user-drag: none; }
+.placed-remove {
+  position: absolute;
+  top: -18px;
+  right: -18px;
+  width: 28px;
+  height: 28px;
+  background: var(--accent);
+  color: var(--paper);
+  font-size: 12px;
+}
+.placed-corner {
+  position: absolute;
+  right: -11px;
+  bottom: -11px;
+  width: 16px;
+  height: 16px;
+  border: 2px solid var(--paper);
+  background: var(--accent);
+  cursor: nwse-resize;
+}
+/* A finger needs more room than the square it sees */
+.placed-corner::after { content: ''; position: absolute; inset: -14px; }
+
+.sign-legal { text-align: center; margin-top: var(--space-md); }
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* Nothing was found, so nothing gets approved */
+.result-section.is-empty { border-color: var(--ink-3); box-shadow: 4px 4px 0 var(--ink-3); }
+.result-section.is-empty h3 { color: var(--ink); }
+.result-section.is-empty::before { content: 'RETURNED · BLANK'; border-color: var(--ink-3); color: var(--ink-2); }
+.result-section.is-empty .result-actions { display: none; }
+
+.result-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--space-sm); }
+
+/* ===== SCAN TO TEXT ==================================================== */
+
+.transcript-label { display: block; margin-top: var(--space-lg); font-size: 12px; font-weight: 600; color: var(--ink-2); }
+.progress-cancel { margin-top: var(--space-sm); text-align: center; }
+
+/* ===== REMOVE BACKGROUND =============================================== */
+
+.backing-row { display: flex; align-items: center; gap: var(--space-sm); }
+.backing-row input[type="color"] {
+  width: 44px;
+  height: 28px;
+  padding: 2px;
+  border: 1.5px solid var(--ink-3);
+  background: var(--paper);
+  cursor: pointer;
+}
+
+.cutouts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr));
+  gap: var(--space-lg) var(--space-md);
+  margin-top: var(--space-lg);
+  list-style: none;
+}
+.cutout { display: flex; flex-direction: column; min-width: 0; text-align: center; }
+.cutout .btn { align-self: center; margin-top: var(--space-sm); }
+
+/* Checks show where a picture is see-through */
+.cutout-frame {
+  display: grid;
+  place-items: center;
+  flex: 1;
+  margin-bottom: var(--space-sm);
+  padding: 8px;
+  border: 1px solid var(--rule-2);
+  background: var(--paper);
+}
+.cutout-frame img {
+  width: auto;
+  height: auto;
+  max-width: 100%;
+  max-height: 420px;
+  background:
+    linear-gradient(var(--backing), var(--backing)),
+    repeating-conic-gradient(var(--rule) 0 25%, #fffaef 0 50%) 0 0 / 18px 18px;
 }
 
 /* ===== PDF PAGES PREVIEW =============================================== */
@@ -1978,18 +2320,28 @@ button { font-family: var(--font); cursor: pointer; border: none; outline: none;
   .nav-brand { justify-content: flex-start; }
   .nav-brand .brand-meta { display: none; }
 
-  .nav-links {
-    overflow-x: auto;
-    padding-bottom: 4px;
-    margin: 0 calc(var(--space-md) * -1);
-    padding-left: var(--space-md);
-    padding-right: var(--space-md);
-  }
+  /* The brand above already links home */
+  .nav-links { gap: 0; justify-content: space-between; margin: 0 -8px; }
+  .nav-links > a[href="/"] { display: none; }
 
   .nav-link {
-    padding: 6px 10px;
-    font-size: 10.5px;
+    display: inline-flex;
+    align-items: center;
+    min-height: 40px;
+    padding: 6px 8px;
   }
+
+  /* Menus open across the full width, under the whole bar */
+  .nav-group { position: static; }
+  .nav-menu {
+    top: 100%;
+    left: 0;
+    right: 0;
+    padding: 6px var(--space-sm);
+    border-width: 0 0 2px;
+  }
+  .nav-toggle[aria-expanded="true"] + .nav-menu { display: grid; grid-template-columns: 1fr 1fr; }
+  .nav-menu-link { min-height: 44px; }
 
   .main {
     padding: var(--space-xl) var(--space-sm) var(--space-2xl);
@@ -2077,6 +2429,9 @@ button { font-family: var(--font); cursor: pointer; border: none; outline: none;
   }
   .toast { min-width: 0; max-width: none; }
 
+  .sheets { grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); }
+  .sheet-actions button { height: 44px; }
+
   .pdf-pages-preview {
     grid-template-columns: repeat(auto-fill, minmax(90px, 1fr));
     gap: var(--space-sm);
@@ -2105,5 +2460,5 @@ button { font-family: var(--font); cursor: pointer; border: none; outline: none;
 /* Tiny phones */
 @media (max-width: 360px) {
   .image-grid { grid-template-columns: repeat(3, 1fr); }
-  .nav-link { font-size: 10px; padding: 5px 8px; }
+  .nav-link { font-size: 10px; letter-spacing: 0.06em; }
 }

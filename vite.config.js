@@ -70,4 +70,5 @@ function seoPages() {
 
 export default defineConfig({
   plugins: [seoPages()],
+  worker: { format: 'es' }, // lets a worker load parts of itself on demand
 });

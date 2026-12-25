@@ -1,20 +1,9 @@
-import * as pdfjsLib from 'pdfjs-dist';
-import { PDFDocument } from 'pdf-lib';
+import { PDFDocument } from '@cantoo/pdf-lib';
 import { saveAs } from 'file-saver';
 import { createDropzone } from '../components/dropzone.js';
 import { showToast } from '../components/toast.js';
-
-// Set worker source
-pdfjsLib.GlobalWorkerOptions.workerSrc = new URL(
-  'pdfjs-dist/build/pdf.worker.mjs',
-  import.meta.url
-).toString();
-
-function formatBytes(bytes) {
-  if (bytes < 1024) return bytes + ' B';
-  if (bytes < 1048576) return (bytes / 1024).toFixed(1) + ' KB';
-  return (bytes / 1048576).toFixed(1) + ' MB';
-}
+import { baseName, escapeHtml, formatBytes, plural } from '../lib/format.js';
+import { openErrorMessage, openForEditing, savePdf } from '../lib/pdfDocument.js';
 
 export function renderUnlockPdf() {
   let pdfFile = null;
@@ -61,10 +50,6 @@ export function renderUnlockPdf() {
       <button id="unlock-btn" class="btn btn-primary btn-large btn-convert" style="display:none" disabled>
         Unseal &amp; Download →
       </button>
-      <div id="progress-area" style="display:none">
-        <div class="progress-bar"><div class="progress-fill" id="progress-fill"></div></div>
-        <div class="progress-text" id="progress-text">Unlocking...</div>
-      </div>
       <div id="result" class="result-section" style="display:none"></div>
     </div>
   `;
@@ -77,9 +62,6 @@ export function renderUnlockPdf() {
   const passwordInput   = page.querySelector('#pdf-password');
   const togglePassword  = page.querySelector('#toggle-password');
   const unlockBtn       = page.querySelector('#unlock-btn');
-  const progressArea    = page.querySelector('#progress-area');
-  const progressFill    = page.querySelector('#progress-fill');
-  const progressText    = page.querySelector('#progress-text');
   const result          = page.querySelector('#result');
 
   const dropzone = createDropzone({
@@ -101,7 +83,7 @@ export function renderUnlockPdf() {
 
   // Enable button when password is typed
   passwordInput.addEventListener('input', () => {
-    unlockBtn.disabled = !passwordInput.value.trim();
+    unlockBtn.disabled = !passwordInput.value;
   });
 
   // Allow Enter key to submit
@@ -109,11 +91,17 @@ export function renderUnlockPdf() {
     if (e.key === 'Enter' && !unlockBtn.disabled) unlockBtn.click();
   });
 
-  function handleFile(files) {
-    const file = files[0];
-    if (!file || file.type !== 'application/pdf') {
-      showToast('Please select a valid PDF file', 'error');
+  async function handleFile([file]) {
+    try {
+      await openForEditing(new Uint8Array(await file.arrayBuffer()));
+      showToast(`${file.name} has no password, so there is nothing to unlock.`, 'error');
       return;
+    } catch (err) {
+      if (err.name !== 'PasswordException') {
+        console.error(err);
+        showToast(openErrorMessage(file.name, err), 'error');
+        return;
+      }
     }
 
     pdfFile = file;
@@ -130,7 +118,7 @@ export function renderUnlockPdf() {
       <div class="file-item-thumb" style="display:flex;align-items:center;justify-content:center;
         font-family:var(--font-mono);font-weight:700;font-size:13px;color:var(--ink-2)">01</div>
       <div class="file-item-info">
-        <div class="file-item-name">${file.name}</div>
+        <div class="file-item-name">${escapeHtml(file.name)}</div>
         <div class="file-item-size">${formatBytes(file.size)}</div>
       </div>
       <button class="file-item-remove" id="remove-file" title="Remove">✕</button>
@@ -150,88 +138,45 @@ export function renderUnlockPdf() {
     fileListSection.style.display = 'block';
     optionsSection.style.display  = 'block';
     unlockBtn.style.display       = 'flex';
-    unlockBtn.disabled            = !passwordInput.value.trim();
+    unlockBtn.disabled            = !passwordInput.value;
     passwordInput.focus();
   }
 
   unlockBtn.addEventListener('click', async () => {
-    if (!pdfFile || !passwordInput.value.trim()) return;
+    if (!pdfFile || !passwordInput.value) return;
 
-    const password = passwordInput.value.trim();
+    const password = passwordInput.value;
 
     unlockBtn.disabled = true;
     unlockBtn.innerHTML = '<span class="spinner"></span> Unsealing...';
-    progressArea.style.display = 'block';
     result.style.display = 'none';
-    progressFill.style.width = '30%';
-    progressText.textContent = 'Loading encrypted PDF...';
 
     try {
-      const arrayBuffer = await pdfFile.arrayBuffer();
-
-      progressFill.style.width = '50%';
-      progressText.textContent = 'Decrypting with password...';
-
-      const pdf = await pdfjsLib.getDocument({
-        data: arrayBuffer,
-        password: password,
-      }).promise;
-
-      progressFill.style.width = '60%';
-      progressText.textContent = 'Rebuilding unlocked PDF...';
-
-      const newPdfDoc = await PDFDocument.create();
-
-      for (let i = 1; i <= pdf.numPages; i++) {
-        progressFill.style.width = `${60 + (i / pdf.numPages) * 30}%`;
-        progressText.textContent = `Processing page ${i} of ${pdf.numPages}...`;
-
-        const pg = await pdf.getPage(i);
-        const viewport = pg.getViewport({ scale: 2.0 });
-        const canvas = document.createElement('canvas');
-        canvas.width  = viewport.width;
-        canvas.height = viewport.height;
-        const ctx = canvas.getContext('2d');
-        await pg.render({ canvasContext: ctx, viewport }).promise;
-
-        const blob   = await new Promise(r => canvas.toBlob(r, 'image/png'));
-        const pngBuf = await blob.arrayBuffer();
-        const img    = await newPdfDoc.embedPng(pngBuf);
-
-        const origViewport = pg.getViewport({ scale: 1.0 });
-        const newPage = newPdfDoc.addPage([origViewport.width, origViewport.height]);
-        newPage.drawImage(img, { x: 0, y: 0, width: origViewport.width, height: origViewport.height });
-      }
-
-      progressFill.style.width = '95%';
-      progressText.textContent = 'Saving unlocked PDF...';
-
-      const pdfBytes = await newPdfDoc.save();
-      const blob = new Blob([pdfBytes], { type: 'application/pdf' });
-      const downloadName = pdfFile.name.replace('.pdf', '') + '-unlocked.pdf';
-
-      progressFill.style.width = '100%';
+      // The document itself is decrypted, so text, links and forms stay as they were.
+      const pdfDoc = await PDFDocument.load(await pdfFile.arrayBuffer(), { password, updateMetadata: false });
+      const blob = new Blob([await savePdf(pdfDoc)], { type: 'application/pdf' });
+      const downloadName = `${baseName(pdfFile.name)}-unlocked.pdf`;
 
       result.style.display = 'block';
       result.innerHTML = `
         <h3>✓ PDF Unsealed!</h3>
-        <p>${pdf.numPages} page${pdf.numPages > 1 ? 's' : ''} · ${formatBytes(pdfBytes.length)}</p>
+        <p>${plural(pdfDoc.getPageCount(), 'page')} · ${formatBytes(blob.size)}</p>
         <button class="btn btn-primary" id="download-result">⬇ Download Unlocked PDF</button>
       `;
       page.querySelector('#download-result').addEventListener('click', () => saveAs(blob, downloadName));
 
       showToast('PDF unlocked successfully!');
     } catch (err) {
-      console.error(err);
-      if (err.name === 'PasswordException' || err.message?.includes('password')) {
+      if (/password/i.test(err.message)) {
         showToast('Incorrect password. Please try again.', 'error');
+        passwordInput.focus();
       } else {
+        console.error(err);
         showToast('Failed to unlock PDF: ' + err.message, 'error');
       }
     } finally {
       unlockBtn.disabled = false;
       unlockBtn.innerHTML = 'Unseal &amp; Download →';
-      progressArea.style.display = 'none';
     }
   });
 

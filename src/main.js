@@ -1,44 +1,22 @@
-// Drop-in replacement for src/main.js. The router, navigation, popstate
-// handler, and all page route mappings are identical to the original — only
-// the home (renderHome) and 404 (render404) markup change to match the
-// "Bureau Ledger" aesthetic. All backend logic in src/pages/* is untouched.
+// Router, page shell, home and 404 markup ("Bureau Ledger" look). The tools
+// themselves are listed in tools.js and live in src/pages/*.
 
 import './style.css';
 import { renderNav } from './components/nav.js';
-import { renderImagesToPdf } from './pages/imagesToPdf.js';
-import { renderPdfToImages } from './pages/pdfToImages.js';
-import { renderMergePdf } from './pages/mergePdf.js';
-import { renderSplitPdf } from './pages/splitPdf.js';
-import { renderUnlockPdf } from './pages/unlockPdf.js';
-import { renderCompressImage } from './pages/compressImage.js';
-import { renderResizeImage } from './pages/resizeImage.js';
-import { renderAiAnalyzer } from './pages/aiAnalyzer.js';
-import { renderDocToPdf } from './pages/docToPdf.js';
-import { renderPdfToWord } from './pages/pdfToWord.js';
+import { TOOL_GROUPS, TOOLS } from './tools.js';
 import { SITE_URL, ROUTE_META, NOT_FOUND_META } from './seo.js';
 
 const app = document.querySelector('#app');
 
-const TOOLS = [
-  { path: '/images-to-pdf',  icon: '🖼️', title: 'Images → PDF',     blurb: 'Merge JPG, PNG, or WebP images into a single PDF' },
-  { path: '/pdf-to-images',  icon: '📄', title: 'PDF → Images',     blurb: 'Extract every page of a PDF as high-quality PNGs' },
-  { path: '/merge-pdf',      icon: '📎', title: 'Merge PDF',        blurb: 'Combine multiple PDFs into one, in any order' },
-  { path: '/split-pdf',      icon: '✂️', title: 'Split PDF',        blurb: 'Extract page ranges or break a PDF into separate files' },
-  { path: '/unlock-pdf',     icon: '🔓', title: 'Unlock PDF',       blurb: 'Strip password protection from a PDF' },
-  { path: '/compress-image', icon: '🗜️', title: 'Compress Image',  blurb: 'Reduce file size while keeping great visual quality' },
-  { path: '/resize-image',   icon: '📐', title: 'Resize Image',     blurb: 'Change dimensions by pixels, percentage, or presets' },
-  { path: '/ai-analyzer',    icon: '🤖', title: 'AI Doc Analyzer',  blurb: 'Summarise contracts & flag hidden clauses before you sign' },
-  { path: '/doc-to-pdf',     icon: '📝', title: 'Docs → PDF',       blurb: 'Convert Word documents & text files to PDF instantly' },
-  { path: '/pdf-to-word',    icon: '📘', title: 'PDF → Word',       blurb: 'Turn a PDF into a Word document you can edit' },
-];
+const AI_PATH = '/ai-analyzer'; // the only tool that sends a file anywhere
 
 function renderHome() {
   const page = document.createElement('div');
   page.innerHTML = `
     <div class="page-header is-bureau">
       <h1>The File Bureau.</h1>
-      <p>ten small instruments &middot; for keeping documents &middot; in good order</p>
-      <div class="bureau-stamp" aria-hidden="true">Local-Only &middot; Nothing Uploaded</div>
+      <p>${TOOLS.length} small instruments &middot; for keeping documents &middot; in good order</p>
+      <div class="bureau-stamp" aria-hidden="true">Your Files Stay With You</div>
     </div>
     <aside class="bureau-slip" aria-label="Bureau information">
       <div class="bureau-slip-head">
@@ -47,20 +25,26 @@ function renderHome() {
       </div>
       <div class="bureau-slip-row"><span class="k">how it works</span><span class="d"></span><span class="v">drop &middot; choose &middot; download</span></div>
       <div class="bureau-slip-row"><span class="k">where files go</span><span class="d"></span><span class="v">your device &middot; nowhere else</span></div>
+      <div class="bureau-slip-row"><span class="k">one exception</span><span class="d"></span><span class="v">AI Doc Analyzer</span></div>
     </aside>
     <div class="bureau-slip-head register-head">
       <span>SLIP &#8470; 002 &middot; REGISTER OF TOOLS</span>
       <span>QTY &middot; ${String(TOOLS.length).padStart(2, '0')}</span>
     </div>
-    <div class="tools-grid" aria-label="Register of tools">
-      ${TOOLS.map(t => `
-        <a href="${t.path}" class="tool-link-card" id="tool-${t.path.slice(1)}">
-          <span class="card-icon" aria-hidden="true">${t.icon}</span>
-          <div>
-            <h3>${t.title}</h3>
-            <p>${t.blurb}</p>
-          </div>
-        </a>
+    <div class="tools-grid">
+      ${TOOL_GROUPS.map(group => `
+        <section class="register-group" aria-labelledby="register-${group.id}">
+          <h2 id="register-${group.id}">${group.label}</h2>
+          ${group.tools.map(t => `
+            <a href="${t.path}" class="tool-link-card" id="tool-${t.path.slice(1)}" data-form="${String(t.form).padStart(2, '0')}">
+              <span class="card-icon" aria-hidden="true">${t.icon}</span>
+              <div>
+                <h3>${t.title}</h3>
+                <p>${t.blurb}</p>
+              </div>
+            </a>
+          `).join('')}
+        </section>
       `).join('')}
     </div>
   `;
@@ -81,19 +65,22 @@ function render404() {
   return page;
 }
 
-const routes = {
-  '/': renderHome,
-  '/images-to-pdf': renderImagesToPdf,
-  '/pdf-to-images': renderPdfToImages,
-  '/merge-pdf': renderMergePdf,
-  '/split-pdf': renderSplitPdf,
-  '/unlock-pdf': renderUnlockPdf,
-  '/compress-image': renderCompressImage,
-  '/resize-image': renderResizeImage,
-  '/ai-analyzer': renderAiAnalyzer,
-  '/doc-to-pdf': renderDocToPdf,
-  '/pdf-to-word': renderPdfToWord,
-};
+// Shown when a tool's code can't be fetched: offline, or the site was updated
+// while this tab was open.
+function renderLoadError() {
+  const page = document.createElement('div');
+  page.innerHTML = `
+    <div class="page-header">
+      <h1>This page didn't load.</h1>
+      <p>Check your connection, then try again.</p>
+    </div>
+    <div style="text-align:center;margin-top:32px">
+      <button class="btn btn-primary btn-large">▸ Reload page</button>
+    </div>
+  `;
+  page.querySelector('button').addEventListener('click', () => window.location.reload());
+  return page;
+}
 
 function updateMeta(path) {
   const meta = ROUTE_META[path] || NOT_FOUND_META;
@@ -110,24 +97,43 @@ function updateMeta(path) {
   setAttr('meta[property="og:description"]', 'content', meta.description);
 }
 
-function render() {
+let renderCount = 0;
+
+async function render() {
+  const thisRender = ++renderCount;
   const path = window.location.pathname;
-  const renderPage = routes[path] || render404;
+  const tool = TOOLS.find(t => t.path === path);
 
   updateMeta(path);
 
-  app.innerHTML = '';
-  app.appendChild(renderNav());
-
   const main = document.createElement('main');
   main.className = 'main';
-  main.appendChild(renderPage());
-  app.appendChild(main);
 
   const footer = document.createElement('footer');
   footer.className = 'footer';
-  footer.textContent = 'FiCo: all processing happens locally in your browser. No data is sent anywhere.';
-  app.appendChild(footer);
+  footer.textContent = path === AI_PATH
+    ? 'FiCo: this tool sends your document to an outside AI service. Every other tool works on your device.'
+    : 'FiCo: your files are processed in your browser and never uploaded. Only the AI Doc Analyzer sends a document out.';
+
+  app.replaceChildren(renderNav(), main, footer);
+
+  if (!tool) {
+    main.appendChild(path === '/' ? renderHome() : render404());
+    return;
+  }
+
+  main.innerHTML = '<p class="page-loading" role="status">Fetching the form...</p>';
+  let content;
+  try {
+    const renderPage = await tool.load();
+    if (thisRender !== renderCount) return; // the visitor has already moved on
+    content = renderPage();
+  } catch (err) {
+    console.error(err);
+    if (thisRender !== renderCount) return;
+    content = renderLoadError();
+  }
+  main.replaceChildren(content);
 }
 
 // Navigation handling
@@ -136,6 +142,7 @@ export function navigateTo(url) {
   // page views) record the new page's title, not the previous one.
   updateMeta(new URL(url, window.location.href).pathname);
   window.history.pushState(null, null, url);
+  window.scrollTo(0, 0);
   render();
 }
 

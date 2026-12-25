@@ -1,4 +1,4 @@
-import { PDFDocument } from 'pdf-lib';
+import { PDFDocument } from '@cantoo/pdf-lib';
 import JSZip from 'jszip';
 import { saveAs } from 'file-saver';
 import { createDropzone } from '../components/dropzone.js';

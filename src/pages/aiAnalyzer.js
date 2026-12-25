@@ -69,6 +69,7 @@ export function renderAiAnalyzer() {
           <textarea id="custom-query" rows="3"
             placeholder="e.g. What are the cancellation terms? Is there an auto-renewal clause?"
             class="bureau-textarea" style="grid-column:1/-1"></textarea>
+          <div class="opt-hint" style="grid-column:1/-1;margin-top:0">Pressing Analyse sends this document to an outside AI service (Google Gemini, through OpenRouter). It is the only tool here that sends a file anywhere.</div>
         </div>
       </div>
 
