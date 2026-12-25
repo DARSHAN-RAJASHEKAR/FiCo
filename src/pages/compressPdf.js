@@ -145,28 +145,34 @@ export function renderCompressPdf() {
     renderFileList();
   }
 
-  function describe({ from, to, kept, fits, asPictures }) {
-    if (kept) return `${formatBytes(to)} · ${target.isOn() ? `already under ${target.label()}` : 'already as small as it gets'}, left as is`;
-    const change = `${formatBytes(from)} → ${formatBytes(to)} (${percentChange(from, to)})`;
-    if (!fits) return `${change} · can't go under ${target.label()}, this is the smallest`;
-    return asPictures ? `${change} · pages are now pictures` : change;
+  const picturesAllowed = () => page.querySelector('input[name="fallback"]:checked').value === 'pictures';
+
+  function describe({ from, to, kept, fits, asPictures, isRough }) {
+    const change = kept ? formatBytes(to) : `${formatBytes(from)} → ${formatBytes(to)} (${percentChange(from, to)})`;
+    if (!fits) return `${change} · can't get under ${target.label()}${picturesAllowed() ? ', even as pictures' : ' with its text kept'}`;
+    if (kept) return `${change} · ${target.isOn() ? `already under ${target.label()}` : 'this setting doesn\'t make it smaller'}, left as is`;
+    if (!asPictures) return change;
+    return `${change} · pages are now pictures${isRough ? ', and small text may be hard to read' : ''}`;
   }
 
   function showResults(outputs) {
     const from = outputs.reduce((sum, o) => sum + o.from, 0);
     const to   = outputs.reduce((sum, o) => sum + o.to, 0);
     const missed = outputs.filter(o => !o.fits).length;
+    const isSame = to === from;
+    const canTryPictures = (missed > 0 || isSame) && !(target.isOn() && picturesAllowed());
 
     results.hidden = false;
     results.innerHTML = `
-      <div class="result-section ${missed ? 'is-missed' : ''}">
-        <h3>${missed ? `Not under ${target.label()} yet.` : to < from ? '✓ Compression Complete!' : 'Nothing left to squeeze out.'}</h3>
-        <p>${formatBytes(from)} → ${formatBytes(to)}${to < from ? ` · saved ${Math.round((1 - to / from) * 100)}%` : ''}</p>
-        ${missed && !outputs.some(o => o.asPictures) && page.querySelector('input[name="fallback"]:checked').value === 'text'
-          ? '<p>To go smaller, choose "Turn pages into pictures" above and compress again.</p>' : ''}
+      <div class="result-section ${missed ? 'is-missed' : isSame ? 'is-same' : ''}">
+        <h3>${missed ? `Not under ${target.label()} yet.` : to < from ? '✓ Compression Complete!' : 'This setting doesn\'t make it smaller.'}</h3>
+        <p>${isSame ? formatBytes(from) : `${formatBytes(from)} → ${formatBytes(to)}`}${to < from ? ` · saved ${Math.round((1 - to / from) * 100)}%` : ''}</p>
+        ${canTryPictures ? `
+          <p>The size probably comes from text, fonts, or drawings. Those only shrink if the pages become pictures, and then the text can't be selected or searched.</p>
+          <div class="result-actions"><button class="btn btn-primary" id="as-pictures">Get under ${target.label()} anyway</button></div>` : ''}
       </div>
       <div class="file-list" style="margin-top:var(--space-md)">
-        <div class="bureau-slip-head"><span>RESULTS</span><span>${percentChange(from, to)}</span></div>
+        <div class="bureau-slip-head"><span>RESULTS</span><span>${isSame ? 'UNCHANGED' : percentChange(from, to)}</span></div>
         ${outputs.map((o, i) => `
           <div class="file-item">
             ${numberThumb(i)}
@@ -181,6 +187,11 @@ export function renderCompressPdf() {
       ${outputs.length > 1 ? '<button id="download-all" class="btn btn-primary btn-large btn-convert">⬇ Download All as ZIP</button>' : ''}
     `;
 
+    results.querySelector('#as-pictures')?.addEventListener('click', () => {
+      page.querySelector('input[name="fallback"][value="pictures"]').checked = true;
+      target.turnOn();
+      compressBtn.click();
+    });
     results.querySelectorAll('.download-single').forEach(btn => {
       btn.addEventListener('click', () => {
         const o = outputs[Number(btn.dataset.index)];
@@ -195,7 +206,7 @@ export function renderCompressPdf() {
     });
 
     if (missed) showToast(`${plural(missed, 'PDF')} couldn't get under ${target.label()}`, 'error');
-    else showToast(to < from ? `Saved ${Math.round((1 - to / from) * 100)}%` : 'Already as small as it gets');
+    else if (to < from) showToast(`Saved ${Math.round((1 - to / from) * 100)}%`);
   }
 
   compressBtn.addEventListener('click', async () => {
@@ -216,7 +227,7 @@ export function renderCompressPdf() {
     const options = {
       level: page.querySelector('input[name="quality"]:checked').value,
       targetBytes,
-      allowPictures: page.querySelector('input[name="fallback"]:checked').value === 'pictures',
+      allowPictures: picturesAllowed(),
     };
 
     try {
@@ -234,13 +245,16 @@ export function renderCompressPdf() {
             if (fraction !== undefined) progressFill.style.width = `${fraction * 100}%`;
           },
         });
-        outputs.push(out.bytes.length >= file.size ? { ...original, fits: out.fits } : {
+        // A percent or two isn't worth a new file, unless it was enough to reach the target.
+        const isWorthIt = out.bytes.length < file.size * (targetBytes && out.fits ? 1 : 0.98);
+        outputs.push(!isWorthIt ? { ...original, fits: out.fits } : {
           name: `${baseName(file.name)}-compressed.pdf`,
           blob: new Blob([out.bytes], { type: 'application/pdf' }),
           from: file.size,
           to: out.bytes.length,
           fits: out.fits,
           asPictures: out.asPictures,
+          isRough: out.isRough,
         });
       }
       showResults(outputs);

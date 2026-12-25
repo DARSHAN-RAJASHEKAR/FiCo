@@ -1702,9 +1702,13 @@ button:focus-visible,
 }
 
 /* Nothing was found, so nothing gets approved */
-.result-section.is-empty { border-color: var(--ink-3); box-shadow: 4px 4px 0 var(--ink-3); }
-.result-section.is-empty h3 { color: var(--ink); }
-.result-section.is-empty::before { content: 'RETURNED · BLANK'; border-color: var(--ink-3); color: var(--ink-2); }
+.result-section.is-empty,
+.result-section.is-same { border-color: var(--ink-3); box-shadow: 4px 4px 0 var(--ink-3); }
+.result-section.is-empty h3,
+.result-section.is-same h3 { color: var(--ink); }
+.result-section.is-empty::before,
+.result-section.is-same::before { content: 'RETURNED · BLANK'; border-color: var(--ink-3); color: var(--ink-2); }
+.result-section.is-same::before { content: 'RETURNED · UNCHANGED'; }
 .result-section.is-empty .result-actions { display: none; }
 
 .result-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--space-sm); }

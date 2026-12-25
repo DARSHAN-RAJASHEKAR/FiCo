@@ -78,6 +78,7 @@ export function bindTargetSize(page, { noun, getSizes, onChange }) {
     bytes,
     label,
     focus: () => value.focus(),
+    turnOn: select,
     /** Why the target can't be used, or '' when it can. */
     problem: () => (radio.checked && !(bytes() > 0) ? 'Enter a target size above 0, for example 1 MB' : tooBig()),
     /** Call when the files change. Until a size is typed, suggests 1 MB, or about half of a smaller file. */

@@ -1,7 +1,8 @@
 // Makes a PDF smaller by re-encoding the pictures inside it. Text, links and
 // layout are left alone, so the text stays selectable. As a last resort, and
 // only when asked, whole pages can be turned into pictures instead.
-import { PDFArray, PDFDict, PDFDocument, PDFName, PDFNumber, PDFRawStream, decodePDFRawStream } from '@cantoo/pdf-lib';
+import { PDFArray, PDFDict, PDFDocument, PDFName, PDFNumber, PDFObjectCopier, PDFRawStream, decodePDFRawStream } from '@cantoo/pdf-lib';
+import { LAYOUT_DPI, addPicturePage, deflate, encodePage, findRichAreas, toFourShades, toJpeg } from './pagePicture.js';
 import { drawPage, openForViewing } from './pdfjs.js';
 import { dropUnused, openForEditing, savePdf } from './pdfDocument.js';
 
@@ -20,7 +21,9 @@ const STEPS = Array.from({ length: STEP_COUNT }, (_, i) => ({
   quality: 0.85 - 0.5 * (i / (STEP_COUNT - 1)),
 }));
 
+const READABLE_DPI = 75;        // below this, small text on a page picture gets hard to read
 const MIN_BYTES = 6000;         // smaller pictures aren't worth re-encoding
+const MAX_PIXELS = 16_000_000;   // iPhones can't draw a bigger picture than this
 const MAX_PAGE_POINTS = 17 * 72; // pages "as big as the photo" are still viewed at normal size
 
 /* ----- Reading the pictures out of the PDF ----- */
@@ -43,7 +46,7 @@ function numberIn(dict, key, fallback) {
 }
 
 // How to turn stored values into gray or RGB. Null means "not one we handle"
-// (CMYK, Lab, spot colours): those pictures are left as they are.
+// (CMYK, Lab, spot colours): pdf.js draws those pictures instead.
 function readColorSpace(space) {
   if (space instanceof PDFName) {
     if (['DeviceRGB', 'CalRGB'].some(n => space === name(n))) return { channels: 3 };
@@ -194,7 +197,7 @@ function hasPlainDecode(dict) {
   return decode.asArray().every((value, i) => value instanceof PDFNumber && value.asNumber() === i % 2);
 }
 
-/** Decode one picture. Returns { bitmap, keepsColorSpace } or null when it should be left alone. */
+/** Decode a common kind of picture. Returns { bitmap, keepsColorSpace }, or null for any other kind. */
 async function decodePicture(context, stream) {
   const { dict } = stream;
   const filters = filtersOf(dict);
@@ -222,12 +225,38 @@ async function decodePicture(context, stream) {
 
   const bits = numberIn(dict, 'BitsPerComponent', 8);
   const known = ['FlateDecode', 'LZWDecode', 'RunLengthDecode', 'ASCII85Decode', 'ASCIIHexDecode'].map(name);
-  if (bits === 1 || !filters.every(f => known.includes(f))) return null; // 1-bit scans are already tiny
+  if (bits === 1 || !filters.every(f => known.includes(f))) return null;
 
   const raw = decodePDFRawStream(stream).decode();
   const data = undoPredictor(raw, paramsOf(dict, filters.length - 1), space.channels, bits, width);
   const image = data && toImageData(data, space, bits, width, height);
   return image && { bitmap: await createImageBitmap(image), keepsColorSpace: space.channels === 3 };
+}
+
+/**
+ * Decode any other kind (print colours, JPEG 2000, black-and-white scans) by
+ * letting pdf.js draw it, alone on a page. Resolves to a JPEG close to lossless.
+ */
+async function drawPicture(context, { dict, contents }) {
+  const width = numberIn(dict, 'Width');
+  const height = numberIn(dict, 'Height');
+  if (!width || !height || numberIn(dict, 'SMaskInData', 0)) return null;
+
+  const doc = await PDFDocument.create();
+  const plain = dict.clone(context);
+  for (const key of ['SMask', 'Mask', 'OC', 'Metadata']) plain.delete(name(key)); // these stay on the original
+  const copy = PDFObjectCopier.for(context, doc.context).copy(PDFRawStream.of(plain, contents));
+  const sheet = doc.addPage([width, height]);
+  sheet.node.set(name('Resources'), doc.context.obj({ XObject: { Picture: doc.context.register(copy) } }));
+  sheet.node.set(name('Contents'), doc.context.register(doc.context.stream(`${width} 0 0 ${height} 0 0 cm /Picture Do`)));
+
+  const pdf = await openForViewing(await savePdf(doc));
+  try {
+    const canvas = await drawPage(await pdf.getPage(1), Math.min(1, Math.sqrt(MAX_PIXELS / (width * height))));
+    return new Blob([await toJpeg(canvas, 0.95)], { type: 'image/jpeg' });
+  } finally {
+    pdf.destroy();
+  }
 }
 
 /* ----- Writing smaller versions ----- */
@@ -240,17 +269,6 @@ function drawScaled(bitmap, width, height) {
   ctx.imageSmoothingQuality = 'high';
   ctx.drawImage(bitmap, 0, 0, width, height);
   return { canvas, ctx };
-}
-
-async function toJpeg(canvas, quality) {
-  const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', quality));
-  if (!blob) throw new Error('a page is too large for your browser');
-  return new Uint8Array(await blob.arrayBuffer());
-}
-
-async function deflate(bytes) {
-  const stream = new Blob([bytes]).stream().pipeThrough(new CompressionStream('deflate'));
-  return new Uint8Array(await new Response(stream).arrayBuffer());
 }
 
 /** Find every picture in the PDF that can be re-encoded. */
@@ -271,10 +289,15 @@ function findPictures(pdfDoc) {
 }
 
 /** A picture's smaller version, or null when it can't be made meaningfully smaller. */
-async function shrinkPicture(context, { stream, isMask, size }, { dpi, quality }, pagePoints) {
+async function shrinkPicture(context, picture, { dpi, quality }, pagePoints) {
+  const { stream, isMask, size } = picture;
   let decoded;
   try {
-    decoded = await decodePicture(context, stream);
+    if (!picture.drawn) decoded = await decodePicture(context, stream);
+    if (!decoded && !isMask) {
+      picture.drawn ??= await drawPicture(context, stream); // kept, because a target size takes several tries
+      decoded = picture.drawn && { bitmap: await createImageBitmap(picture.drawn), keepsColorSpace: false };
+    }
   } catch (err) {
     console.warn('Picture left as it was:', err);
   }
@@ -292,8 +315,13 @@ async function shrinkPicture(context, { stream, isMask, size }, { dpi, quality }
   const { canvas, ctx } = drawScaled(bitmap, width, height);
   bitmap.close();
 
+  // Black-and-white scans, unless their two colours are something else.
+  const isLineArt = !isMask && numberIn(stream.dict, 'BitsPerComponent') === 1
+    && !readColorSpace(stream.dict.lookup(name('ColorSpace')))?.palette;
   let bytes;
-  if (isMask) {
+  if (isLineArt) {
+    bytes = await toFourShades(canvas);
+  } else if (isMask) {
     const pixels = ctx.getImageData(0, 0, width, height).data;
     const gray = new Uint8Array(width * height);
     for (let i = 0; i < gray.length; i++) gray[i] = pixels[i * 4];
@@ -301,18 +329,20 @@ async function shrinkPicture(context, { stream, isMask, size }, { dpi, quality }
   } else {
     bytes = await toJpeg(canvas, quality);
   }
-  if (bytes.length > size * 0.95) return null;
-  return { bytes, width, height, isMask, keepsColorSpace };
+  // Black-and-white scans are razor sharp, so only a good saving is worth softening them.
+  if (bytes.length > size * (isLineArt ? 0.7 : 0.95)) return null;
+  return { bytes, width, height, keepsColorSpace, grayBits: isLineArt ? 2 : isMask ? 8 : 0 };
 }
 
-function replacePicture(context, { ref, stream }, { bytes, width, height, isMask, keepsColorSpace }) {
+/** `grayBits` is set for plain gray pixels, and 0 for a JPEG. */
+function replacePicture(context, { ref, stream }, { bytes, width, height, grayBits, keepsColorSpace }) {
   const dict = stream.dict.clone(context);
   for (const key of ['DecodeParms', 'Decode', 'Alternates']) dict.delete(name(key));
   dict.set(name('Width'), PDFNumber.of(width));
   dict.set(name('Height'), PDFNumber.of(height));
-  dict.set(name('BitsPerComponent'), PDFNumber.of(8));
-  dict.set(name('Filter'), name(isMask ? 'FlateDecode' : 'DCTDecode'));
-  if (isMask) dict.set(name('ColorSpace'), name('DeviceGray'));
+  dict.set(name('BitsPerComponent'), PDFNumber.of(grayBits || 8));
+  dict.set(name('Filter'), name(grayBits ? 'FlateDecode' : 'DCTDecode'));
+  if (grayBits) dict.set(name('ColorSpace'), name('DeviceGray'));
   else if (!keepsColorSpace) dict.set(name('ColorSpace'), name('DeviceRGB'));
   context.assign(ref, PDFRawStream.of(dict, bytes));
 }
@@ -349,34 +379,35 @@ async function pagesToPictures(bytes, targetBytes, onProgress) {
   const pdf = await openForViewing(bytes);
   try {
     const total = pdf.numPages;
-    const jpegFor = async (number, { dpi, quality }) => {
+    const richAreas = new Map(); // per page: they don't change with the quality
+    const pictureOf = async (number, { dpi, quality }) => {
       const pdfPage = await pdf.getPage(number);
       const { width, height } = pdfPage.getViewport({ scale: 1 });
-      const scale = (dpi / 72) * Math.min(1, MAX_PAGE_POINTS / Math.max(width, height));
-      const jpeg = await toJpeg(await drawPage(pdfPage, scale), quality);
+      const fit = Math.min(1, MAX_PAGE_POINTS / Math.max(width, height)) / 72;
+      if (!richAreas.has(number)) richAreas.set(number, findRichAreas(await drawPage(pdfPage, LAYOUT_DPI * fit)));
+      const picture = await encodePage(await drawPage(pdfPage, dpi * fit), richAreas.get(number), quality);
       pdfPage.cleanup();
-      return { jpeg, width, height };
+      return { picture, pageSize: [width, height] };
     };
 
     // Judge the size from a few pages, then make the real thing.
     const sample = [...new Set([0, 0.25, 0.5, 0.75, 1].map(at => 1 + Math.round(at * (total - 1))))];
-    const perPage = 1000;
     let step = await findStep(async (i) => {
       onProgress('Finding the best quality that fits...');
       let size = 0;
-      for (const number of sample) size += (await jpegFor(number, STEPS[i])).jpeg.length;
-      return (size / sample.length + perPage) * total;
+      for (const number of sample) size += (await pictureOf(number, STEPS[i])).picture.size;
+      return (size / sample.length) * total;
     }, targetBytes * 0.97);
 
     for (; step < STEPS.length; step++) {
       const out = await PDFDocument.create();
       for (let number = 1; number <= total; number++) {
         onProgress(`Turning page ${number} of ${total} into a picture...`, number / total);
-        const { jpeg, width, height } = await jpegFor(number, STEPS[step]);
-        out.addPage([width, height]).drawImage(await out.embedJpg(jpeg), { x: 0, y: 0, width, height });
+        const { picture, pageSize } = await pictureOf(number, STEPS[step]);
+        await addPicturePage(out, picture, pageSize);
       }
       const saved = await savePdf(out);
-      if (saved.length <= targetBytes) return saved;
+      if (saved.length <= targetBytes) return { bytes: saved, isRough: STEPS[step].dpi < READABLE_DPI };
     }
     return null;
   } finally {
@@ -392,7 +423,8 @@ async function pagesToPictures(bytes, targetBytes, onProgress) {
  * @param {number} [options.targetBytes] - reach this size instead of using a level
  * @param {boolean} [options.allowPictures] - turn pages into pictures if the target can't be reached otherwise
  * @param {function} options.onProgress - (message, fraction)
- * @returns {Promise<{ bytes, fits, asPictures }>} fits is false when the target size couldn't be reached
+ * @returns {Promise<{ bytes, fits, asPictures, isRough }>} fits is false when the target size couldn't
+ *   be reached, isRough is true when small text on the page pictures may be hard to read
  */
 export async function compressPdf(bytes, { level = 'balanced', targetBytes = 0, allowPictures = false, onProgress }) {
   onProgress('Reading the PDF...', 0);
@@ -442,7 +474,7 @@ export async function compressPdf(bytes, { level = 'balanced', targetBytes = 0, 
 
   if (allowPictures) {
     const flat = await pagesToPictures(bytes, targetBytes, onProgress);
-    if (flat) return { bytes: flat, fits: true, asPictures: true };
+    if (flat) return { ...flat, fits: true, asPictures: true };
   }
   return { bytes: best, fits: false, asPictures: false };
 }
